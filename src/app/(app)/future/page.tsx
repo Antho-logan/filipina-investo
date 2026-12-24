@@ -36,7 +36,7 @@ export default async function FuturePage() {
       <section className="card">
         <h2>Where these numbers come from</h2>
         <p>
-          We pretend each investment grows by the same percentage every year. Real life goes up and down. When your paper has a fixed rate, we use that rate after tax. For the rest we chose simple rates ourselves, so they are guesses and it can turn out
+          We pretend each investment grows by the same percentage every year. Real life goes up and down. When your paper has a fixed rate, we use that rate after tax. For Pag-IBIG the so-so story uses the last yearly dividend. New insurance payments are not included. For the rest we chose simple rates ourselves, so they are guesses and it can turn out
           worse than the rough story. Fees, fund charges and taxes on selling are not included.
         </p>
         <div className="scroll">

@@ -200,5 +200,7 @@ export async function philippineInflation(): Promise<Inflation | null> {
 export async function pseIndex(): Promise<{ now: number; date: string; then: PricePoint } | null> {
   const data = await worldQuote("PSEI.PS");
   if (!data || data.history.length === 0) return null;
+  // Yahoo sometimes sends only the last day. Comparing that with today says nothing.
+  if (Date.parse(data.quote.date) - Date.parse(data.history[0].date) < 330 * DAY) return null;
   return { now: data.quote.price, date: data.quote.date, then: data.history[0] };
 }

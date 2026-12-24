@@ -16,6 +16,21 @@ export function formatMoney(amount: number, currency = "PHP", decimals?: number)
   }
 }
 
+/**
+ * Reads what people type: "₱1,234.50", "1.234,50" and "1234,5" all work.
+ * Null means empty, undefined means it was not a number.
+ */
+export function readAmount(raw: unknown): number | null | undefined {
+  let text = String(raw ?? "").replace(/[₱$€%\s]/g, "");
+  if (text === "") return null;
+  if (/^\d{1,3}(\.\d{3})+,\d+$/.test(text) || /^\d{1,3}(\.\d{3}){2,}$/.test(text)) text = text.replace(/\./g, "").replace(",", ".");
+  else if (/^\d+,\d{1,2}$/.test(text)) text = text.replace(",", ".");
+  else if (/^\d{1,3}(,\d{3})+(\.\d+)?$/.test(text)) text = text.replace(/,/g, "");
+  if (!/^\d+(\.\d+)?$/.test(text)) return undefined;
+  const value = Number(text);
+  return value <= 1e13 ? value : undefined;
+}
+
 export function formatPercent(value: number, digits = 1): string {
   return `${value.toFixed(digits)}%`;
 }
@@ -41,13 +56,13 @@ export function todayManila(now = new Date()): string {
 /**
  * Yearly what-if rates for one investment. When the paper states a fixed rate we use
  * that (minus the 20% tax on interest where it applies) instead of our own guesses.
- * MP2's rate changes yearly, so its stated rate is only the middle case.
+ * Pag-IBIG and SSS set a new rate every year, so there it is only the middle case.
  */
 export function ratesFor(kind: KindId, statedRate: number | null): Rates {
   const info = KINDS[kind];
   if (!info.fixedRate || statedRate === null) return info.rates;
   const net = info.interestTaxed ? statedRate * (1 - INTEREST_TAX) : statedRate;
-  if (kind === "mp2") return { rough: Math.max(0, net - 2), middle: net, sunny: net + 1 };
+  if (info.yearlyDividend) return { rough: Math.max(0, net - 2), middle: net, sunny: net + 1 };
   return { rough: net, middle: net, sunny: net };
 }
 

@@ -1,4 +1,4 @@
-import { Bitcoin, Building2, Globe, HandCoins, House, Landmark, PiggyBank, ShieldCheck, Sparkles, Sprout, Users, Wallet } from "lucide-react";
+import { Bitcoin, Building2, Globe, HandCoins, HeartHandshake, House, Landmark, PiggyBank, ShieldCheck, Sparkles, Sprout, Umbrella, Users, Wallet } from "lucide-react";
 import type { KindId } from "@/lib/kinds";
 
 const LOOK = {
@@ -10,6 +10,9 @@ const LOOK = {
   time_deposit: [Landmark, "butter"],
   mp2: [PiggyBank, "pink"],
   vul_insurance: [ShieldCheck, "sky"],
+  pagibig: [House, "pink"],
+  sss: [HeartHandshake, "sky"],
+  life_insurance: [Umbrella, "mint"],
   crypto: [Bitcoin, "butter"],
   real_estate: [House, "sky"],
   cash: [Wallet, "mint"],

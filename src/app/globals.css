@@ -116,6 +116,30 @@ h2 + .facts { margin-top: 14px; }
 .fact li { padding-left: 20px; position: relative; }
 .fact li::before { content: ""; position: absolute; left: 0; top: 0.55em; width: 9px; height: 9px; border-radius: 9px; background: var(--ink); }
 
+/* groups, bills and the insides of an investment */
+.group { margin-top: 22px; }
+.group-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 0 24px 10px; }
+.group-head .money { font-size: 1.1rem; }
+.coming { display: flex; align-items: flex-start; gap: 18px; padding: 24px 28px; border-radius: 26px; }
+.coming svg { flex: none; }
+.coming p { margin-top: 6px; }
+.inside { display: grid; gap: 24px; margin-top: 18px; }
+.inside-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 20px; margin-bottom: 8px; font-size: 1.1rem; }
+.inside .bar { display: block; }
+.inside p + p { margin-top: 4px; max-width: 68ch; }
+.paper-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 16px 28px; margin-top: 16px; }
+.paper-facts dt { color: var(--soft); font-size: 0.9rem; }
+.paper-facts dd { margin: 0; font-weight: 700; }
+.update { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 36px 48px; }
+.update h2 + p { margin: 8px 0 18px; }
+.payments li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; padding: 8px 0; border-top: 2px solid var(--blush); }
+.payments li > span:first-child { min-width: 110px; }
+.payments li > :last-child { margin-left: auto; }
+.picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; margin-top: 12px; }
+.pick { display: flex; align-items: center; gap: 14px; height: 100%; padding: 14px 18px; border: 2px solid var(--line); border-radius: 22px; background: #fff; text-decoration: none; }
+.pick:hover { background: var(--pink); }
+.pick > span:last-child { display: grid; }
+
 /* papers and investments */
 .paper-head { display: grid; gap: 8px; justify-items: start; }
 #check { scroll-margin-top: 16px; }
@@ -209,7 +233,9 @@ thead th { border-top: 0; }
   body { padding-bottom: 76px; }
   .top { padding: 10px 16px; }
   .nav { position: fixed; z-index: 5; inset: auto 0 0; justify-content: space-around; padding: 8px 8px calc(8px + env(safe-area-inset-bottom)); background: #fff; border-top: 2px solid var(--line); }
-  .nav a { flex-direction: column; gap: 1px; padding: 5px 14px; font-size: 0.8rem; }
+  .nav a { flex-direction: column; gap: 1px; padding: 5px 10px; font-size: 0.8rem; }
+  .group-head { padding-inline: 8px; }
+  .coming { padding: 20px; }
   .page { padding: 8px 16px 40px; gap: 22px; }
   .foot { padding: 0 16px 24px; }
   .card { padding: 20px; border-radius: 24px; }

@@ -8,7 +8,10 @@ export const KIND_IDS = [
   "bond",
   "time_deposit",
   "mp2",
+  "pagibig",
+  "sss",
   "vul_insurance",
+  "life_insurance",
   "crypto",
   "real_estate",
   "cash",
@@ -24,7 +27,20 @@ export interface Rates {
   sunny: number;
 }
 
+/** How the investments are grouped on Home and on the Add page. */
+export const GROUPS = {
+  cash: { label: "Cash", about: "Money in banks and wallets" },
+  government: { label: "Government savings", about: "Pag-IBIG and SSS" },
+  insurance: { label: "Insurance", about: "Protection, sometimes with investing" },
+  market: { label: "Funds, stocks and bonds", about: "Pieces of companies and shared pots" },
+  crypto: { label: "Crypto", about: "Digital coins" },
+  other: { label: "Everything else", about: "Property and one-of-a-kind things" },
+} as const;
+export type GroupId = keyof typeof GROUPS;
+export const GROUP_IDS = Object.keys(GROUPS) as GroupId[];
+
 export interface Kind {
+  group: GroupId;
   label: string;
   short: string;
   explain: string;
@@ -35,10 +51,15 @@ export interface Kind {
   interestTaxed: boolean;
   /** The stated interest rate drives the what-if. */
   fixedRate: boolean;
+  /** The stated rate is last year's dividend, which changes every year. */
+  yearlyDividend?: boolean;
+  /** Part of what you pay goes to fees and insurance, so it does not all end up in the value. */
+  feesFirst?: boolean;
 }
 
 export const KINDS: Record<KindId, Kind> = {
   ph_stock: {
+    group: "market",
     label: "Philippine stock",
     short: "A tiny piece of a company",
     explain:
@@ -50,6 +71,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   foreign_stock: {
+    group: "market",
     label: "Foreign stock or fund",
     short: "A tiny piece of companies abroad",
     explain:
@@ -61,6 +83,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   uitf: {
+    group: "market",
     label: "UITF",
     short: "A shared pot run by a bank",
     explain:
@@ -72,6 +95,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   mutual_fund: {
+    group: "market",
     label: "Mutual fund",
     short: "A shared pot run by a fund company",
     explain:
@@ -83,6 +107,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   bond: {
+    group: "market",
     label: "Bond",
     short: "You lent money and get interest",
     explain:
@@ -94,6 +119,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: true,
   },
   time_deposit: {
+    group: "cash",
     label: "Time deposit",
     short: "Money parked at a bank",
     explain:
@@ -105,6 +131,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: true,
   },
   mp2: {
+    group: "government",
     label: "Pag-IBIG MP2",
     short: "Government savings for 5 years",
     explain:
@@ -114,19 +141,62 @@ export const KINDS: Record<KindId, Kind> = {
     rates: { rough: 4, middle: 6, sunny: 7 },
     interestTaxed: false,
     fixedRate: true,
+    yearlyDividend: true,
+  },
+  pagibig: {
+    group: "government",
+    label: "Pag-IBIG Regular Savings",
+    short: "Savings every Pag-IBIG member has",
+    explain:
+      "The normal Pag-IBIG savings that members pay into. Employers often add their own share. Once a year Pag-IBIG adds a dividend. It is meant for the long run, so you can only take it out in certain situations, like retirement.",
+    bumpy: "Calm",
+    bumpyWhy: "It grows a little each year. The yearly dividend can change.",
+    rates: { rough: 3, middle: 5, sunny: 6.5 },
+    interestTaxed: false,
+    fixedRate: true,
+    yearlyDividend: true,
+  },
+  sss: {
+    group: "government",
+    label: "SSS pension savings",
+    short: "Extra savings for when you are old",
+    explain:
+      "Savings at the Social Security System that come on top of the normal SSS pension. SSS invests the money and adds what it earns to your account. There are two kinds: one that comes with your normal SSS payments, and one you choose to pay into yourself.",
+    bumpy: "Calm",
+    bumpyWhy: "SSS invests carefully, but what it earns is different every year.",
+    rates: { rough: 3, middle: 5, sunny: 7 },
+    interestTaxed: false,
+    fixedRate: true,
+    yearlyDividend: true,
   },
   vul_insurance: {
+    group: "insurance",
     label: "Insurance with investing (VUL)",
     short: "Life insurance plus a shared pot",
     explain:
       "Part of what you pay buys life insurance. The rest goes into an investment pot. Fees are often highest in the first years, so the pot can be smaller than what you paid in for quite a while.",
     bumpy: "A bit bumpy",
-    bumpyWhy: "The pot moves with the market, and fees come out of it.",
+    bumpyWhy: "The pot moves with the market, and fees come out of it. A pot with only company shares is bumpier than a mixed one.",
     rates: { rough: -2, middle: 3, sunny: 6 },
     interestTaxed: false,
     fixedRate: false,
+    feesFirst: true,
+  },
+  life_insurance: {
+    group: "insurance",
+    label: "Life insurance with payouts",
+    short: "Protection that can also pay you back",
+    explain:
+      "You pay a fixed amount for some years. If the insured person dies, the company pays the cover amount. Some plans also pay cash back later and share a bit of profit, called dividends. In the first years you usually get back little or nothing if you stop.",
+    bumpy: "Calm",
+    bumpyWhy: "The promises are in the contract. Dividends are not promised.",
+    rates: { rough: 0, middle: 1, sunny: 3 },
+    interestTaxed: false,
+    fixedRate: false,
+    feesFirst: true,
   },
   crypto: {
+    group: "crypto",
     label: "Crypto",
     short: "Digital coins",
     explain:
@@ -138,6 +208,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   real_estate: {
+    group: "other",
     label: "Property",
     short: "A place or a piece of land",
     explain:
@@ -149,6 +220,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: false,
   },
   cash: {
+    group: "cash",
     label: "Savings or cash",
     short: "Money you can use right away",
     explain:
@@ -160,6 +232,7 @@ export const KINDS: Record<KindId, Kind> = {
     fixedRate: true,
   },
   other: {
+    group: "other",
     label: "Something else",
     short: "An investment that is one of a kind",
     explain:

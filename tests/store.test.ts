@@ -67,3 +67,16 @@ describe("checkFile", () => {
     expect(check.ok ? "" : check.error).toMatch(/password/);
   });
 });
+
+describe("ready-made list", () => {
+  it("goes into one empty account, once", async () => {
+    const { takeStarter } = await import("@/lib/starter");
+    const { writeFileSync } = await import("node:fs");
+    db().prepare("INSERT INTO users (id, name, email, password, created_at) VALUES ('cat', 'cat', 'cat@example.test', 'x', 0)").run();
+    writeFileSync(path.join(dir, "starter.json"), JSON.stringify({ title: "List", investments: [{ name: "Pot", kind: "mutual_fund", value: 30, valueDate: "2026-01-01", details: { parts: [{ name: "A", value: 10 }, { name: "B", value: 20 }] } }] }));
+    expect(takeStarter("ana")).toBe(false);
+    expect(takeStarter("cat")).toBe(true);
+    expect(store.listInvestments("cat")[0].details.parts).toHaveLength(2);
+    expect(takeStarter("cat")).toBe(false);
+  });
+});

@@ -6,11 +6,14 @@ import { after } from "next/server";
 import { z } from "zod";
 import { checkLogin, createUser, endSession, requireUser, startSession } from "@/lib/auth";
 import { db } from "@/lib/db";
+import { ACCESS_IDS, noDetails, type Access, type Details } from "@/lib/details";
 import { KIND_IDS, KINDS } from "@/lib/kinds";
-import { cleanDate, formatMoney, todayManila } from "@/lib/money";
+import { cleanDate, formatMoney, readAmount, todayManila } from "@/lib/money";
 import { answerQuestion, ReaderError, type Turn } from "@/lib/reader";
+import { takeStarter } from "@/lib/starter";
 import {
   addInvestment,
+  addOldValue,
   clearExamples,
   deleteInvestment,
   deletePaper,
@@ -23,8 +26,11 @@ import {
   replaceInvestment,
   restartPaper,
   valuedInvestments,
+  valueInvestment,
+  type Investment,
   type InvestmentInput,
 } from "@/lib/store";
+import { applyUpdate, type Update } from "@/lib/update";
 
 export interface FormState {
   error: string | null;
@@ -68,28 +74,20 @@ export async function logOut(): Promise<void> {
   redirect("/login");
 }
 
-/** Reads "₱1,234.50" as 1234.5. Undefined means it was not a number. */
-function readNumber(raw: unknown): number | null | undefined {
-  const text = String(raw ?? "").replace(/[₱$,%\s]/g, "");
-  if (text === "") return null;
-  if (!/^\d+(\.\d+)?$/.test(text)) return undefined;
-  const value = Number(text);
-  return value <= 1e13 ? value : undefined;
-}
+const FIELDS = ["name", "kind", "institution", "ticker", "currency", "units", "invested", "value", "rate", "maturityDate", "valueDate", "note", "access", "accessNote", "cover", "dueDate", "dueAmount", "dueEvery"];
 
-const FIELDS = ["name", "kind", "institution", "ticker", "currency", "units", "invested", "value", "rate", "maturityDate", "valueDate", "note"];
-
-function readInvestment(get: (key: string) => string): { input: InvestmentInput } | { error: string } {
+/** `before` holds what the form does not show, such as the parts and payments. */
+function readInvestment(get: (key: string) => string, before: Details = noDetails()): { input: InvestmentInput } | { error: string } {
   const name = get("name").trim();
   if (!name || name.length > 120) return { error: "Give this investment a name." };
   const kind = z.enum(KIND_IDS).safeParse(get("kind"));
   if (!kind.success) return { error: "Choose what kind of investment it is." };
   const currency = get("currency").trim().toUpperCase() || "PHP";
   if (!/^[A-Z]{3}$/.test(currency)) return { error: "Use a three-letter currency, like PHP or USD." };
-  const units = readNumber(get("units"));
-  const invested = readNumber(get("invested"));
-  const value = readNumber(get("value"));
-  const rate = readNumber(get("rate"));
+  const units = readAmount(get("units"));
+  const invested = readAmount(get("invested"));
+  const value = readAmount(get("value"));
+  const rate = readAmount(get("rate"));
   if (units === undefined || invested === undefined || value === undefined || rate === undefined)
     return { error: `Check the numbers for ${name}. Use digits only, like 12500.50.` };
   if (rate !== null && rate > 100) return { error: `The yearly rate for ${name} looks too high.` };
@@ -103,8 +101,26 @@ function readInvestment(get: (key: string) => string): { input: InvestmentInput 
   const maturity = get("maturityDate");
   const maturityDate = cleanDate(maturity);
   if (maturity && !maturityDate) return { error: `Check the end date for ${name}.` };
+  const cover = readAmount(get("cover"));
+  const dueAmount = readAmount(get("dueAmount"));
+  if (cover === undefined || dueAmount === undefined) return { error: `Check the cover and the next payment for ${name}. Use digits only.` };
+  const dueDate = cleanDate(get("dueDate"));
+  if (get("dueDate") && !dueDate) return { error: `Check the payment date for ${name}.` };
+  if (dueAmount !== null && !dueDate) return { error: `When do you have to pay for ${name}? Fill in the date.` };
+  const access = get("access") as Access;
+  const every = Number(get("dueEvery"));
   return {
     input: {
+      details: {
+        ...before,
+        access: ACCESS_IDS.includes(access) ? access : null,
+        accessNote: get("accessNote").trim().slice(0, 600) || null,
+        cover,
+        dueDate,
+        dueAmount,
+        dueEvery: dueDate && [1, 3, 6, 12].includes(every) ? every : null,
+        dueNote: dueDate === before.dueDate ? before.dueNote : null,
+      },
       name,
       kind: kind.data,
       institution: get("institution").trim().slice(0, 120) || null,
@@ -124,9 +140,13 @@ function readInvestment(get: (key: string) => string): { input: InvestmentInput 
 export async function saveInvestment(_previous: FormState, form: FormData): Promise<FormState> {
   const user = await requireUser();
   const values = typed(form, FIELDS);
-  const read = readInvestment((key) => values[key] ?? "");
-  if ("error" in read) return { error: read.error };
   let id = String(form.get("id") ?? "");
+  const before = id ? listInvestments(user.id).find((i) => i.id === id) : undefined;
+  if (id && !before) return { error: "This investment is gone." };
+  const read = readInvestment((key) => values[key] ?? "", before?.details);
+  if ("error" in read) return { error: read.error };
+  // Another total, currency or kind means the old parts no longer add up.
+  if (before && (read.input.value !== before.value || read.input.currency !== before.currency || read.input.kind !== before.kind)) read.input.details!.parts = [];
   if (id) {
     if (!replaceInvestment(user.id, id, read.input)) return { error: "This investment is gone." };
   } else {
@@ -135,6 +155,76 @@ export async function saveInvestment(_previous: FormState, form: FormData): Prom
   }
   revalidatePath("/", "layout");
   redirect(`/investments/${id}`);
+}
+
+async function quickUpdate(form: FormData, update: (current: Investment) => Update | { error: string }): Promise<FormState> {
+  const user = await requireUser();
+  const id = String(form.get("id") ?? "");
+  const current = listInvestments(user.id).find((i) => i.id === id);
+  if (!current) return { error: "This investment is gone." };
+  const date = cleanDate(String(form.get("date") ?? ""));
+  if (!date || date > todayManila()) return { error: "Check the date. It cannot be in the future." };
+  const asked = update(current);
+  if ("error" in asked) return asked;
+  const now = asked.parts && current.currency === "PHP" ? await valueInvestment(current) : null;
+  const prices = now?.partsNow.map((p) => (p.live && p.units && p.pesos !== null ? p.pesos / p.units : null));
+  const applied = applyUpdate(current, { ...asked, date, prices });
+  if ("error" in applied) return applied;
+  db().transaction(() => {
+    replaceInvestment(user.id, id, applied.input);
+    if (applied.oldValue !== null) addOldValue(user.id, id, date, applied.oldValue);
+  })();
+  revalidatePath("/", "layout");
+  redirect(`/investments/${id}`);
+}
+
+const DIGITS = { error: "Check the number. Type it like 12500.50." };
+
+export async function updateNumbers(_previous: FormState, form: FormData): Promise<FormState> {
+  return quickUpdate(form, (current) => {
+    const count = current.details.parts.length;
+    const base = { date: "", added: null, paidBill: false };
+    if (count === 0 && form.has("units")) {
+      const units = readAmount(form.get("units"));
+      return units === undefined || units === null ? DIGITS : { ...base, value: null, parts: null, units };
+    }
+    if (count === 0) {
+      const value = readAmount(form.get("value"));
+      return value === undefined ? DIGITS : { ...base, value, parts: null };
+    }
+    const parts = Array.from({ length: count }, (_, i) => readAmount(form.get(`part.${i}`)));
+    if (parts.some((p) => p === null || p === undefined)) return DIGITS;
+    return { ...base, value: null, parts: parts as number[] };
+  });
+}
+
+export async function addMoney(_previous: FormState, form: FormData): Promise<FormState> {
+  return quickUpdate(form, () => {
+    const added = readAmount(form.get("added"));
+    if (!added) return DIGITS;
+    return { date: "", value: null, parts: null, added, paidBill: form.get("paidBill") === "on" };
+  });
+}
+
+/** Takes one payment back out, for when it was a mistake. */
+export async function removePayment(form: FormData): Promise<void> {
+  const user = await requireUser();
+  const [id, date, amount] = String(form.get("id")).split("|");
+  const current = listInvestments(user.id).find((i) => i.id === id);
+  const at = current?.details.payments.findIndex((p) => p.date === date && p.amount === Number(amount)) ?? -1;
+  if (current && at >= 0) {
+    const [gone] = current.details.payments.splice(at, 1);
+    replaceInvestment(user.id, id, { ...current, invested: current.invested === null ? null : Math.max(0, current.invested - gone.amount) });
+  }
+  revalidatePath("/", "layout");
+  redirect(`/investments/${id}`);
+}
+
+export async function loadStarter(): Promise<void> {
+  const user = await requireUser();
+  takeStarter(user.id);
+  revalidatePath("/", "layout");
+  redirect("/home");
 }
 
 export async function removeInvestment(form: FormData): Promise<void> {
@@ -151,7 +241,8 @@ export async function acceptPaper(_previous: FormState, form: FormData): Promise
   const paper = getPaper(user.id, paperId);
   if (!paper?.result) return { error: "This paper is gone." };
   if (paper.status !== "review") redirect("/home");
-  const count = proposals(user.id, paper.result).length;
+  const found = proposals(user.id, paper.result);
+  const count = found.length;
   const mine = new Map(listInvestments(user.id).map((i) => [i.id, i]));
   const chosen: { input: InvestmentInput; target: string }[] = [];
   const used = new Set<string>();
@@ -159,6 +250,7 @@ export async function acceptPaper(_previous: FormState, form: FormData): Promise
     if (form.get(`${i}.keep`) !== "on") continue;
     const read = readInvestment((key) => String(form.get(`${i}.${key}`) ?? ""));
     if ("error" in read) return { error: read.error };
+    if (read.input.value === found[i].input.value) read.input.details!.parts = found[i].input.details?.parts ?? [];
     const target = String(form.get(`${i}.target`) ?? "new");
     if (target !== "new") {
       if (!mine.has(target)) return { error: "One of the investments to update is gone. Reload this page." };
@@ -250,6 +342,14 @@ export async function askTarsi(history: Turn[]): Promise<{ answer: string } | { 
       yearlyRatePercent: i.rate,
       endDate: i.maturityDate,
       note: i.note,
+      inside: i.partsNow.map((p) => ({ name: p.name, worthInPesos: p.pesos === null ? "unknown" : formatMoney(p.pesos), about: p.about })),
+      canTakeOut: i.details.access,
+      takingOutNote: i.details.accessNote,
+      insuranceCover: i.details.cover === null ? null : formatMoney(i.details.cover, i.currency),
+      nextPayment: i.details.dueDate && { date: i.details.dueDate, amount: i.details.dueAmount, note: i.details.dueNote },
+      facts: i.details.facts,
+      thingsToCheck: i.details.checks,
+      lastPayments: i.details.payments.slice(0, 12),
     })),
     papers: listPapers(user.id)
       .filter((p) => p.result)

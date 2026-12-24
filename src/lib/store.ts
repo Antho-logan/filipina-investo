@@ -3,9 +3,11 @@ import { randomUUID } from "node:crypto";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { db, PAPERS_DIR } from "./db";
+import { DetailsSchema, noDetails, partsTotal, readDetails, type Details, type Part } from "./details";
 import type { KindId } from "./kinds";
 import { pesosPer, pseQuotes, worldQuote } from "./market";
 import { cleanDate, findMatch, todayManila } from "./money";
+import { paidSince } from "./update";
 import { ReaderError, readPaper, type PaperResult } from "./reader";
 
 /* ---------- papers ---------- */
@@ -136,10 +138,13 @@ export interface InvestmentInput {
   maturityDate: string | null;
   valueDate: string;
   note: string | null;
+  /** Left out means: keep what is there. */
+  details?: Details;
 }
 
 export interface Investment extends InvestmentInput {
   id: string;
+  details: Details;
   example: boolean;
 }
 
@@ -157,6 +162,7 @@ interface InvestmentRow {
   maturity_date: string | null;
   value_date: string;
   note: string | null;
+  details: string | null;
   example: number;
 }
 
@@ -174,11 +180,17 @@ const toInvestment = (row: InvestmentRow): Investment => ({
   maturityDate: row.maturity_date,
   valueDate: row.value_date,
   note: row.note,
+  details: readDetails(row.details),
   example: row.example === 1,
 });
 
 export function listInvestments(userId: string): Investment[] {
   return (db().prepare("SELECT * FROM investments WHERE user_id = ? ORDER BY created_at").all(userId) as InvestmentRow[]).map(toInvestment);
+}
+
+/** A value from before the latest one: only the history changes. */
+export function addOldValue(userId: string, id: string, date: string, value: number): void {
+  if (listInvestments(userId).some((i) => i.id === id)) logValue(id, date, value);
 }
 
 function logValue(id: string, date: string, value: number | null): void {
@@ -190,10 +202,10 @@ export function addInvestment(userId: string, input: InvestmentInput, example = 
   const id = randomUUID();
   db()
     .prepare(
-      `INSERT INTO investments (id, user_id, name, kind, institution, ticker, currency, units, invested, value, rate, maturity_date, value_date, note, example, created_at)
-       VALUES (@id, @userId, @name, @kind, @institution, @ticker, @currency, @units, @invested, @value, @rate, @maturityDate, @valueDate, @note, @example, @createdAt)`,
+      `INSERT INTO investments (id, user_id, name, kind, institution, ticker, currency, units, invested, value, rate, maturity_date, value_date, note, details, example, created_at)
+       VALUES (@id, @userId, @name, @kind, @institution, @ticker, @currency, @units, @invested, @value, @rate, @maturityDate, @valueDate, @note, @details, @example, @createdAt)`,
     )
-    .run({ ...input, id, userId, example: example ? 1 : 0, createdAt: Date.now() });
+    .run({ ...input, details: input.details ? JSON.stringify(input.details) : null, id, userId, example: example ? 1 : 0, createdAt: Date.now() });
   logValue(id, input.valueDate, input.value);
   return id;
 }
@@ -202,10 +214,11 @@ export function replaceInvestment(userId: string, id: string, input: InvestmentI
   const changed = db()
     .prepare(
       `UPDATE investments SET name=@name, kind=@kind, institution=@institution, ticker=@ticker, currency=@currency, units=@units,
-       invested=@invested, value=@value, rate=@rate, maturity_date=@maturityDate, value_date=@valueDate, note=@note
+       invested=@invested, value=@value, rate=@rate, maturity_date=@maturityDate, value_date=@valueDate, note=@note,
+       details=COALESCE(@details, details)
        WHERE id=@id AND user_id=@userId`,
     )
-    .run({ ...input, id, userId }).changes;
+    .run({ ...input, details: input.details ? JSON.stringify(input.details) : null, id, userId }).changes;
   if (changed) logValue(id, input.valueDate, input.value);
   return changed === 1;
 }
@@ -217,6 +230,18 @@ export function mergeInvestment(userId: string, current: Investment, found: Inve
     return;
   }
   const sameMoney = found.currency === current.currency;
+  const fresh = found.details ?? noDetails();
+  const details: Details = {
+    ...current.details,
+    access: fresh.access ?? current.details.access,
+    accessNote: fresh.accessNote ?? current.details.accessNote,
+    cover: fresh.cover ?? current.details.cover,
+    dueDate: fresh.dueDate ?? current.details.dueDate,
+    dueAmount: fresh.dueAmount ?? current.details.dueAmount,
+    dueEvery: fresh.dueEvery ?? current.details.dueEvery,
+    // Old parts no longer add up once the total changes.
+    parts: fresh.parts.length > 0 ? fresh.parts : found.value === null || found.value === current.value ? current.details.parts : [],
+  };
   replaceInvestment(userId, current.id, {
     ...current,
     institution: found.institution ?? current.institution,
@@ -229,6 +254,7 @@ export function mergeInvestment(userId: string, current: Investment, found: Inve
     maturityDate: found.maturityDate ?? current.maturityDate,
     valueDate: found.value === null && sameMoney ? current.valueDate : found.valueDate,
     note: found.note ?? current.note,
+    details,
   });
 }
 
@@ -246,6 +272,26 @@ export function valueLog(userId: string, id: string): { date: string; value: num
       "SELECT v.date, v.value FROM value_log v JOIN investments i ON i.id = v.investment_id WHERE i.id = ? AND i.user_id = ? ORDER BY v.date",
     )
     .all(id, userId) as { date: string; value: number }[];
+}
+
+const positive = (n: number | null) => (n !== null && Number.isFinite(n) && n >= 0 && n <= 1e13 ? n : null);
+
+function foundDetails(found: PaperResult["investments"][number]): Details {
+  const parts = found.parts.slice(0, 40).map((p) => ({
+    name: p.name.trim().slice(0, 120) || "Unnamed part",
+    ticker: p.ticker?.trim().toUpperCase().slice(0, 15) || null,
+    units: positive(p.units),
+    value: positive(p.value) ?? 0,
+    about: null,
+  }));
+  // Parts only count when they add up to the printed total.
+  const addUp = found.value !== null && Math.abs(partsTotal(parts) - found.value) < 1;
+  return DetailsSchema.parse({
+    cover: positive(found.cover),
+    dueDate: cleanDate(found.dueDate),
+    dueAmount: positive(found.dueAmount),
+    parts: addUp ? parts : [],
+  });
 }
 
 /** Turns what Claude found into rows ready for the person to check. */
@@ -266,6 +312,7 @@ export function proposals(userId: string, result: PaperResult): { input: Investm
       maturityDate: cleanDate(found.maturityDate),
       valueDate: cleanDate(result.statementDate) ?? todayManila(),
       note: found.explanation.slice(0, 1000),
+      details: foundDetails(found),
     };
     const match = findMatch(input, existing.filter((i) => !taken.has(i.id)));
     if (match) taken.add(match.id);
@@ -274,6 +321,11 @@ export function proposals(userId: string, result: PaperResult): { input: Investm
 }
 
 /* ---------- what it is all worth ---------- */
+
+export interface PartNow extends Part {
+  pesos: number | null;
+  live: boolean;
+}
 
 export interface Valued extends Investment {
   /** In the investment's own currency; null when nobody knows. */
@@ -285,6 +337,14 @@ export interface Valued extends Investment {
   asOf: string;
   livePrice: number | null;
   liveName: string | null;
+  partsNow: PartNow[];
+}
+
+const PRICED: KindId[] = ["ph_stock", "foreign_stock", "crypto"];
+
+async function quoteFor(kind: KindId, ticker: string) {
+  if (kind === "ph_stock") return (await pseQuotes())[ticker];
+  return (await worldQuote(kind === "crypto" && !ticker.includes("-") ? `${ticker}-USD` : ticker))?.quote;
 }
 
 export async function valueInvestment(item: Investment): Promise<Valued> {
@@ -295,9 +355,8 @@ export async function valueInvestment(item: Investment): Promise<Valued> {
   let livePrice: number | null = null;
   let liveName: string | null = null;
 
-  if (item.ticker && (item.kind === "ph_stock" || item.kind === "foreign_stock" || item.kind === "crypto")) {
-    const symbol = item.kind === "crypto" && !item.ticker.includes("-") ? `${item.ticker}-USD` : item.ticker;
-    const quote = item.kind === "ph_stock" ? (await pseQuotes())[symbol] : (await worldQuote(symbol))?.quote;
+  if (item.ticker && PRICED.includes(item.kind)) {
+    const quote = await quoteFor(item.kind, item.ticker);
     if (quote) {
       livePrice = quote.price;
       liveName = quote.name;
@@ -306,22 +365,41 @@ export async function valueInvestment(item: Investment): Promise<Valued> {
         nowCurrency = quote.currency;
         source = "live";
         asOf = quote.date;
-      } else {
-        nowCurrency = item.currency;
       }
     }
   }
-  const [nowRate, paidRate] = await Promise.all([pesosPer(nowCurrency), pesosPer(item.currency)]);
+
+  const ownRate = await pesosPer(item.currency);
+  const partsNow = await Promise.all(
+    item.details.parts.map(async (part): Promise<PartNow> => {
+      if (part.ticker && part.units !== null && PRICED.includes(item.kind)) {
+        const quote = await quoteFor(item.kind, part.ticker);
+        const rate = quote && (await pesosPer(quote.currency));
+        if (quote && rate) {
+          source = "live";
+          if (quote.date > asOf) asOf = quote.date;
+          return { ...part, pesos: quote.price * part.units * rate.rate, live: true };
+        }
+      }
+      return { ...part, pesos: ownRate ? part.value * ownRate.rate : null, live: false };
+    }),
+  );
+  if (partsNow.some((p) => p.live) && partsNow.every((p) => p.pesos !== null)) {
+    nowValue = partsNow.reduce((sum, p) => sum + (p.pesos ?? 0), 0);
+    nowCurrency = "PHP";
+  }
+  const nowRate = await pesosPer(nowCurrency);
   return {
     ...item,
     nowValue,
     nowCurrency,
     pesos: nowValue !== null && nowRate ? nowValue * nowRate.rate : null,
-    investedPesos: item.invested !== null && paidRate ? item.invested * paidRate.rate : null,
+    investedPesos: item.invested !== null && ownRate ? Math.max(0, item.invested - paidSince(item)) * ownRate.rate : null,
     source,
     asOf,
     livePrice,
     liveName,
+    partsNow,
   };
 }
 

@@ -21,6 +21,12 @@ const FoundSchema = z.object({
   value: z.number().nullable().describe("Total value printed on the paper"),
   rate: z.number().nullable().describe("Yearly interest or dividend rate in percent before tax, e.g. 5.25"),
   maturityDate: z.string().nullable().describe("YYYY-MM-DD"),
+  parts: z
+    .array(z.object({ name: z.string(), ticker: z.string().nullable(), units: z.number().nullable(), value: z.number() }))
+    .describe("Funds or coins inside this investment, when the paper prints them with their values. Otherwise empty."),
+  cover: z.number().nullable().describe("Insurance only: face amount or death benefit"),
+  dueDate: z.string().nullable().describe("Date of the next payment the owner has to make, YYYY-MM-DD"),
+  dueAmount: z.number().nullable().describe("Amount of that next payment"),
   evidence: z.string().describe("The exact line or numbers on the paper these figures come from, with the page number"),
   explanation: z.string().describe("Two or three simple sentences: what this is and how it is doing"),
 });
@@ -51,6 +57,9 @@ const READ_RULES = `${VOICE}
 
 Read the attached paper and fill in the form.
 - Copy numbers exactly. Use null whenever a figure is not printed. Never estimate, and never use a figure from memory.
+- An overview can list many products. Make one investment per product. Money in a bank or wallet is kind "cash". When a product shows a total and the funds or coins inside it, make one investment with the total as value and put the insides in "parts".
+- Kinds: "pagibig" is Pag-IBIG Regular Savings, "mp2" is Pag-IBIG MP2, "sss" is SSS Pension Booster, WISP or provident fund, "vul_insurance" is insurance with investment funds, "life_insurance" is insurance without them.
+- For insurance without a printed cash value, only put accumulated dividends or payouts in "value".
 - List each investment the reader owns once. Do not list totals, past transactions, or sample figures from a brochure as investments.
 - A brochure, contract or prospectus may contain no owned investments. Then leave the list empty and explain the paper.
 - Insurance quotations show projected values. Those are not real values, so never put them in "value".

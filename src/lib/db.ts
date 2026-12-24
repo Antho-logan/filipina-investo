@@ -48,6 +48,8 @@ export function db(): Database.Database {
     connection.pragma("journal_mode = WAL");
     connection.pragma("foreign_keys = ON");
     connection.exec(SCHEMA);
+    const columns = connection.pragma("table_info(investments)") as { name: string }[];
+    if (!columns.some((c) => c.name === "details")) connection.exec("ALTER TABLE investments ADD COLUMN details TEXT");
     holder.__investoDb = connection;
   }
   return holder.__investoDb;

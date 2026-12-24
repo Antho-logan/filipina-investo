@@ -1,6 +1,6 @@
 # Filipina Investo
 
-Drop in your investment papers and get them explained like you are 15. Made for investments in the Philippines: PSE stocks, UITFs, mutual funds, bonds, time deposits, Pag-IBIG MP2, VUL insurance and more.
+Drop in your investment papers and get them explained like you are 15. Made for investments in the Philippines: PSE stocks, UITFs, mutual funds, bonds, time deposits, Pag-IBIG MP2 and Regular Savings, SSS savings, VUL and life insurance, crypto, bank accounts and wallets.
 
 ## Start it
 
@@ -14,7 +14,9 @@ You need Node.js 22 or newer.
 ## What it does
 
 - **Papers**: reads PDFs, photos, CSV and TXT files, explains them simply, and shows the exact line each number came from. Numbers only count after you check them. A newer statement updates an investment instead of adding it twice.
-- **Home**: what everything is worth in pesos and whether it grew.
+- **Home**: what everything is worth in pesos, in groups, whether it grew, and which bills are coming up.
+- **One investment**: what is inside it, whether you can take the money out, what it protects, what to check, and two quick forms: new numbers and money you put in.
+- **Add**: drop in a paper or pick what it is and type it in.
 - **Future**: three what-if stories for 1 to 20 years, with an option to correct for rising prices. These are sums, not predictions.
 - **Ask**: questions about your own investments.
 
@@ -30,6 +32,10 @@ You need Node.js 22 or newer.
 | Reading papers and answering questions | Claude (Anthropic) | `ANTHROPIC_API_KEY` |
 
 If a source is down, the app keeps using the last price it saved and shows its date.
+
+## Start with a ready-made list
+
+Put a `starter.json` in `data/` (the shape is in `src/lib/starter.ts`). The first empty account sees a button to take it over. After that the file is renamed, so it works once.
 
 ## Your privacy
 
