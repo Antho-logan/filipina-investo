@@ -185,3 +185,7 @@ test("problems are explained", async () => {
   vi.stubEnv("ANTHROPIC_API_KEY", "");
   await expect(ask()).rejects.toThrow("needs a key");
 });
+
+test("someone who never chose starts on Claude Haiku from the Go plan", () => {
+  expect(getChoices("someone-new")).toEqual({ papers: "go:claude-haiku-5-5", ask: "go:claude-haiku-5-5" });
+});

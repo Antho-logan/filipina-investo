@@ -7,7 +7,7 @@ Drop in your investment papers and get them explained like you are 15. Made for 
 You need Node.js 22 or newer.
 
 1. `npm install`
-2. Copy `.env.example` to `.env.local` and paste your OpenCode key after `OPENCODE_API_KEY=` (it needs pay-as-you-go credits or a Go plan). An Anthropic key after `ANTHROPIC_API_KEY=` works too. Without a key you can still type investments in by hand, see live prices and use the what-if page.
+2. Copy `.env.example` to `.env.local` and paste your OpenCode key after `OPENCODE_API_KEY=` (the app starts on a Go plan model; with pay-as-you-go credits instead, choose a model under Tarsi's brain first). An Anthropic key after `ANTHROPIC_API_KEY=` works too. Without a key you can still type investments in by hand, see live prices and use the what-if page.
 3. Double-click `Start Filipina Investo.command` on a Mac, or run `npm run dev`.
 4. Open http://localhost:3210 and make an account.
 
@@ -30,7 +30,7 @@ You need Node.js 22 or newer.
 | Exchange rates | Frankfurter | none |
 | Inflation | World Bank | none |
 | UITF, mutual fund, VUL, deposits | your own papers: there is no public price feed | none |
-| Reading papers and answering questions | The model you choose, through OpenCode (starts on Claude Haiku 5.5). With an Anthropic key: Claude | `OPENCODE_API_KEY` or `ANTHROPIC_API_KEY` |
+| Reading papers and answering questions | The model you choose, through OpenCode (starts on Claude Haiku 5.5 from the Go plan). With an Anthropic key: Claude | `OPENCODE_API_KEY` or `ANTHROPIC_API_KEY` |
 
 If a source is down, the app keeps using the last price it saved and shows its date.
 

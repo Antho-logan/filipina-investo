@@ -11,7 +11,7 @@ import { cached } from "./market";
 
 const HOST = "https://opencode.ai/inference/";
 export const AGENT = "filipina-investo/1.0";
-const DEFAULT_KEY = "payg:claude-haiku-5-5";
+const DEFAULT_KEY = "go:claude-haiku-5-5";
 const PLANS = { go: `${HOST}go/v1/models`, payg: `${HOST}v1/models` } as const;
 
 export type Plan = keyof typeof PLANS;
