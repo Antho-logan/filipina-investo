@@ -1,12 +1,18 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { z } from "zod";
 import { KIND_IDS } from "./kinds";
 import { todayManila } from "./money";
 
-const MODEL = process.env.CLAUDE_MODEL || "claude-opus-5-6";
-const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" as const };
+const MODEL = process.env.CLAUDE_MODEL || "claude-haiku-5-5";
+const OPENCODE_URL = "https://opencode.ai/inference/anthropic";
+
+/** An OpenCode key wins. Without one, the SDK looks for an Anthropic key itself. */
+function claude(): Anthropic {
+  const key = process.env.OPENCODE_API_KEY?.trim();
+  return key ? new Anthropic({ authToken: key, baseURL: OPENCODE_URL }) : new Anthropic();
+}
 
 const FoundSchema = z.object({
   name: z.string().describe("Name of the investment as printed"),
@@ -70,21 +76,24 @@ Read the attached paper and fill in the form.
 export class ReaderError extends Error {}
 
 const NO_KEY =
-  "Tarsi needs a Claude key to read. Put ANTHROPIC_API_KEY in the .env.local file, restart the app, then press Try again.";
+  "Tarsi needs a key for this. Put OPENCODE_API_KEY in the .env.local file, restart the app, then try again. Typing things in works without a key.";
 
 function friendly(error: unknown): ReaderError {
   if (error instanceof ReaderError) return error;
+  if (error instanceof Anthropic.APIError && error.status && error.status < 500 && /credit|balance|billing/i.test(error.message)) {
+    console.error("[reader]", error.message);
+    return new ReaderError("The AI account is out of credits. Add some, then try again.");
+  }
   if (error instanceof Anthropic.AuthenticationError || error instanceof Anthropic.PermissionDeniedError)
-    return new ReaderError("The Claude key was not accepted. Check ANTHROPIC_API_KEY in .env.local.");
+    return new ReaderError("The key was not accepted. Check OPENCODE_API_KEY (or ANTHROPIC_API_KEY) in .env.local, then restart the app.");
   if (error instanceof Anthropic.RateLimitError) return new ReaderError("Too many requests at once. Wait a minute and try again.");
   if (error instanceof Anthropic.APIConnectionError) return new ReaderError("Tarsi could not reach Claude. Check the internet and try again.");
   if (error instanceof Anthropic.BadRequestError) {
     console.error("[reader]", error.message);
-    if (/credit balance/i.test(error.message)) return new ReaderError("The Claude account is out of credits. Add some, then try again.");
     return new ReaderError("Claude could not open this file. If it has a password, save a copy without one and drop that in.");
   }
   if (error instanceof Anthropic.APIError && error.status) return new ReaderError("Claude is having trouble right now. Try again in a few minutes.");
-  if (!process.env.ANTHROPIC_API_KEY) return new ReaderError(NO_KEY);
+  if (!process.env.OPENCODE_API_KEY?.trim() && !process.env.ANTHROPIC_API_KEY) return new ReaderError(NO_KEY);
   console.error("[reader]", error);
   return new ReaderError("Something went wrong while reading. Try again.");
 }
@@ -96,7 +105,7 @@ function stopProblem(reason: string | null): ReaderError | null {
   return new ReaderError("Tarsi's notes came out jumbled. Try again.");
 }
 
-function toBlock(bytes: Buffer, mime: string): Anthropic.Beta.BetaContentBlockParam {
+function toBlock(bytes: Buffer, mime: string): Anthropic.ContentBlockParam {
   if (mime === "application/pdf")
     return { type: "document", source: { type: "base64", media_type: "application/pdf", data: bytes.toString("base64") } };
   if (mime === "image/jpeg" || mime === "image/png" || mime === "image/webp")
@@ -106,13 +115,12 @@ function toBlock(bytes: Buffer, mime: string): Anthropic.Beta.BetaContentBlockPa
 
 export async function readPaper(bytes: Buffer, mime: string): Promise<PaperResult> {
   try {
-    const message = await new Anthropic().beta.messages
+    const message = await claude().messages
       .stream({
         model: MODEL,
         max_tokens: 64000,
-        ...FALLBACK,
         system: READ_RULES,
-        output_config: { effort: "high", format: betaZodOutputFormat(PaperSchema) },
+        output_config: { effort: "high", format: zodOutputFormat(PaperSchema) },
         messages: [
           {
             role: "user",
@@ -136,11 +144,10 @@ export interface Turn {
 
 export async function answerQuestion(facts: string, history: Turn[]): Promise<string> {
   try {
-    const message = await new Anthropic().beta.messages
+    const message = await claude().messages
       .stream({
         model: MODEL,
         max_tokens: 16000,
-        ...FALLBACK,
         system: [
           {
             type: "text",

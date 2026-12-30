@@ -82,7 +82,7 @@ export function DropZone() {
             accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.txt"
             onChange={(e) => void send([...(e.target.files ?? [])])}
           />
-          <p className="fine">To read a paper, the app sends it to Claude, the AI made by Anthropic. The copy it keeps stays on this computer.</p>
+          <p className="fine">To read a paper, the app sends it to Claude, the AI made by Anthropic, directly or through OpenCode, depending on your key. The copy it keeps stays on this computer.</p>
         </div>
       </div>
       {problems.length > 0 && (
