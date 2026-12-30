@@ -6,13 +6,15 @@ import { DropZone } from "@/components/drop-zone";
 import { InvestmentFields } from "@/components/investment-fields";
 import { KindSticker } from "@/components/kind-sticker";
 import { requireUser } from "@/lib/auth";
+import { whereItGoes } from "@/lib/models";
 import { GROUP_IDS, GROUPS, isKind, KIND_IDS, KINDS } from "@/lib/kinds";
 import { todayManila } from "@/lib/money";
 
 export const metadata: Metadata = { title: "Add an investment" };
 
 export default async function NewInvestmentPage(props: PageProps<"/investments/new">) {
-  await requireUser();
+  const user = await requireUser();
+  const { line: goes } = await whereItGoes(user.id, "papers");
   const { kind } = await props.searchParams;
   if (typeof kind === "string" && isKind(kind))
     return (
@@ -38,7 +40,7 @@ export default async function NewInvestmentPage(props: PageProps<"/investments/n
     <>
       <h1>Add something new</h1>
       <div className="card">
-        <DropZone />
+        <DropZone goes={goes} />
       </div>
       <h2>Or type it in. What is it?</h2>
       {GROUP_IDS.map((group) => (

@@ -50,6 +50,8 @@ export function db(): Database.Database {
     connection.exec(SCHEMA);
     const columns = connection.pragma("table_info(investments)") as { name: string }[];
     if (!columns.some((c) => c.name === "details")) connection.exec("ALTER TABLE investments ADD COLUMN details TEXT");
+    const people = connection.pragma("table_info(users)") as { name: string }[];
+    if (!people.some((c) => c.name === "models")) connection.exec("ALTER TABLE users ADD COLUMN models TEXT");
     holder.__investoDb = connection;
   }
   return holder.__investoDb;

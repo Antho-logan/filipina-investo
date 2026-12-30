@@ -92,8 +92,8 @@ export async function savePaper(
 }
 
 export async function processPaper(id: string): Promise<void> {
-  const row = db().prepare("SELECT mime, started_at FROM papers WHERE id = ? AND status = 'reading'").get(id) as
-    | { mime: string; started_at: number }
+  const row = db().prepare("SELECT user_id, mime, started_at FROM papers WHERE id = ? AND status = 'reading'").get(id) as
+    | { user_id: string; mime: string; started_at: number }
     | undefined;
   if (!row) return;
   // Only the attempt that started this reading may save its answer.
@@ -102,7 +102,7 @@ export async function processPaper(id: string): Promise<void> {
       .prepare("UPDATE papers SET status = ?, error = ?, result = ? WHERE id = ? AND status = 'reading' AND started_at = ?")
       .run(status, error, result, id, row.started_at);
   try {
-    const result = await readPaper(await fs.readFile(paperPath(id)), row.mime);
+    const result = await readPaper(row.user_id, id, await fs.readFile(paperPath(id)), row.mime);
     finish(result.investments.length > 0 ? "review" : "done", null, JSON.stringify(result));
   } catch (error) {
     if (!(error instanceof ReaderError)) console.error("[papers]", error);

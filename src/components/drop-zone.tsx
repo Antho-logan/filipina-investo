@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type DragEvent } from "react";
 import { Tarsi } from "./tarsi";
@@ -10,7 +11,7 @@ interface Outcome {
   error?: string;
 }
 
-export function DropZone() {
+export function DropZone({ goes }: { goes: string }) {
   const router = useRouter();
   const input = useRef<HTMLInputElement>(null);
   const depth = useRef(0);
@@ -82,7 +83,9 @@ export function DropZone() {
             accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.txt"
             onChange={(e) => void send([...(e.target.files ?? [])])}
           />
-          <p className="fine">To read a paper, the app sends it to Claude, the AI made by Anthropic, directly or through OpenCode, depending on your key. The copy it keeps stays on this computer.</p>
+          <p className="fine">
+            To read a paper, the app sends it {goes}. <Link href="/brain">Change</Link>. The copy it keeps stays on this computer.
+          </p>
         </div>
       </div>
       {problems.length > 0 && (

@@ -21,7 +21,7 @@ async function getJson(url: string): Promise<unknown> {
 
 const inFlight = new Map<string, Promise<unknown>>();
 
-async function cached<T>(key: string, maxAge: number, load: () => Promise<T>): Promise<T | null> {
+export async function cached<T>(key: string, maxAge: number, load: () => Promise<T>): Promise<T | null> {
   const row = db().prepare("SELECT json, at FROM cache WHERE key = ?").get(key) as { json: string; at: number } | undefined;
   if (row && Date.now() - row.at < maxAge) return JSON.parse(row.json) as T;
   let job = inFlight.get(key) as Promise<T> | undefined;

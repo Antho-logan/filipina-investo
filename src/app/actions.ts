@@ -9,6 +9,7 @@ import { db } from "@/lib/db";
 import { ACCESS_IDS, noDetails, type Access, type Details } from "@/lib/details";
 import { KIND_IDS, KINDS } from "@/lib/kinds";
 import { cleanDate, formatMoney, readAmount, todayManila } from "@/lib/money";
+import { listModels, saveChoices } from "@/lib/models";
 import { answerQuestion, ReaderError, type Turn } from "@/lib/reader";
 import { takeStarter } from "@/lib/starter";
 import {
@@ -319,10 +320,10 @@ const History = z
   .min(1)
   .max(30);
 
-export async function askTarsi(history: Turn[]): Promise<{ answer: string } | { error: string }> {
+export async function askTarsi(chatId: string, history: Turn[]): Promise<{ answer: string } | { error: string }> {
   const user = await requireUser();
   const parsed = History.safeParse(history);
-  if (!parsed.success || parsed.data.at(-1)?.role !== "user" || parsed.data[0].role !== "user")
+  if (!z.uuid().safeParse(chatId).success || !parsed.success || parsed.data.at(-1)?.role !== "user" || parsed.data[0].role !== "user")
     return { error: "Type a shorter question, or start over." };
   const items = await valuedInvestments(user.id);
   const facts = JSON.stringify({
@@ -357,8 +358,19 @@ export async function askTarsi(history: Turn[]): Promise<{ answer: string } | { 
       .map((p) => ({ title: p.result?.title, date: p.result?.statementDate, headline: p.result?.headline, watchOuts: p.result?.watchOuts })),
   });
   try {
-    return { answer: await answerQuestion(facts, parsed.data) };
+    return { answer: await answerQuestion(user.id, chatId, facts, parsed.data) };
   } catch (error) {
     return { error: error instanceof ReaderError ? error.message : "Something went wrong. Try again." };
   }
+}
+
+export async function chooseModels(_previous: FormState, form: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const { papers, ask } = typed(form, ["papers", "ask"]);
+  const models = await listModels();
+  if (!models.some((m) => m.key === papers && m.readsPapers) || !models.some((m) => m.key === ask))
+    return { error: "One of those models is not on the list anymore. Choose another one." };
+  saveChoices(user.id, { papers, ask });
+  revalidatePath("/", "layout");
+  redirect("/brain?saved=1");
 }

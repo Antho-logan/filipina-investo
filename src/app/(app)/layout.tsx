@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: ReactNode }) {
         </form>
       </header>
       <main className="page">{children}</main>
-      <footer className="foot">Filipina Investo explains and does what-if sums. It does not tell you what to buy or sell.</footer>
+      <footer className="foot">Filipina Investo explains and does what-if sums. It does not tell you what to buy or sell. <Link href="/brain">Tarsi&apos;s brain</Link></footer>
     </>
   );
 }

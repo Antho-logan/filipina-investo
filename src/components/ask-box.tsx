@@ -9,6 +9,7 @@ const IDEAS = ["How am I doing overall?", "Which one could drop the most?", "Wha
 
 export function AskBox() {
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [chatId] = useState(() => crypto.randomUUID());
   const [text, setText] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -28,7 +29,7 @@ export function AskBox() {
     setBusy(true);
     setProblem(null);
     try {
-      const result = await askTarsi(next.slice(-15));
+      const result = await askTarsi(chatId, next.slice(-15));
       if ("answer" in result) setTurns([...next, { role: "assistant", text: result.answer }]);
       else {
         setProblem(result.error);

@@ -207,6 +207,8 @@ th, td { padding: 10px 12px; text-align: right; border-top: 2px solid var(--blus
 th:first-child { text-align: left; }
 thead th { border-top: 0; }
 
+.saved { margin-top: 14px; font-weight: 700; color: var(--leaf); }
+
 /* ask */
 .ask { display: grid; gap: 16px; margin-bottom: 16px; }
 .talk { display: grid; gap: 12px; min-height: 180px; align-content: start; }

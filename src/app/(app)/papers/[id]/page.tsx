@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { acceptPaper, removePaper, retryPaper } from "@/app/actions";
 import { ActionForm } from "@/components/action-form";
@@ -54,6 +55,9 @@ export default async function PaperPage(props: PageProps<"/papers/[id]">) {
               Try again
             </button>
           </form>
+        )}
+        {paper.status === "failed" && (
+          <Link href="/brain">Choose another AI model</Link>
         )}
         {actions}
       </section>

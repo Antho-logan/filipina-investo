@@ -8,6 +8,7 @@ import { KindSticker } from "@/components/kind-sticker";
 import { Tarsi } from "@/components/tarsi";
 import { WaitForPapers } from "@/components/wait-for-papers";
 import { requireUser } from "@/lib/auth";
+import { whereItGoes } from "@/lib/models";
 import { ACCESS, daysBetween } from "@/lib/details";
 import { GROUP_IDS, GROUPS, KINDS } from "@/lib/kinds";
 import { philippineInflation, pseIndex } from "@/lib/market";
@@ -34,6 +35,7 @@ function Change({ item }: { item: Valued }) {
 
 export default async function HomePage() {
   const user = await requireUser();
+  const { line: goes } = await whereItGoes(user.id, "papers");
   const [items, index, inflation] = await Promise.all([valuedInvestments(user.id), pseIndex(), philippineInflation()]);
   const papers = listPapers(user.id);
   const reading = papers.filter((p) => p.status === "reading");
@@ -144,7 +146,7 @@ export default async function HomePage() {
       )}
 
       <div className="card">
-        <DropZone />
+        <DropZone goes={goes} />
       </div>
 
       {items.length === 0 ? (
